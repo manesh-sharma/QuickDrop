@@ -6,13 +6,53 @@ const socket = dgram.createSocket("udp4");
 const PORT = 41234;
 
 let devices = {};
+let started = false;
 
 function getPCName() {
     return os.hostname();
 }
 
+function getLocalIP() {
 
-function startDiscovery(callback){
+    const nets = os.networkInterfaces();
+
+    for (let name in nets) {
+
+        for (let net of nets[name]) {
+
+            if (
+                net.family === "IPv4" &&
+                !net.internal
+            ) {
+                return net.address;
+            }
+        }
+    }
+}
+
+function removeInactiveDevices(callback) {
+
+    const now = Date.now();
+
+    for (let ip in devices) {
+
+        const device = devices[ip];
+
+        // remove devices inactive for 5 seconds
+        if (now - device.lastSeen > 5000) {
+            delete devices[ip];
+        }
+    }
+
+    callback(Object.values(devices));
+}
+
+function startDiscovery(callback) {
+
+    // prevent multiple initializations
+    if (started) return;
+
+    started = true;
 
     socket.bind(PORT, () => {
 
@@ -23,23 +63,34 @@ function startDiscovery(callback){
 
     socket.on("message", (msg, remote) => {
 
-        const data = JSON.parse(msg.toString());
+        try {
 
-        // Ignore yourself
-        if(remote.address === getLocalIP()) return;
+            const data = JSON.parse(msg.toString());
 
-        devices[remote.address] = {
-            name:data.name,
-            ip:remote.address
-        };
+            // ignore your own broadcasts
+            if (remote.address === getLocalIP()) return;
 
-        callback(Object.values(devices));
+            devices[remote.address] = {
+                name: data.name,
+                ip: remote.address,
+                lastSeen: Date.now()
+            };
+
+            callback(Object.values(devices));
+
+        } catch (err) {
+
+            console.log("Invalid discovery packet");
+
+        }
+
     });
 
-    setInterval(()=>{
+    // broadcast your presence every 2 sec
+    setInterval(() => {
 
         const data = JSON.stringify({
-            name:getPCName()
+            name: getPCName()
         });
 
         socket.send(
@@ -50,25 +101,14 @@ function startDiscovery(callback){
             "255.255.255.255"
         );
 
-    },2000);
-}
+    }, 2000);
 
-function getLocalIP(){
+    // cleanup inactive devices
+    setInterval(() => {
 
-    const nets = os.networkInterfaces();
+        removeInactiveDevices(callback);
 
-    for(let name in nets){
-
-        for(let net of nets[name]){
-
-            if(
-                net.family==="IPv4" &&
-                !net.internal
-            ){
-                return net.address;
-            }
-        }
-    }
+    }, 3000);
 }
 
 module.exports = startDiscovery;
