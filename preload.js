@@ -4,7 +4,7 @@ const {
 } = require("electron");
 
 const startDiscovery =
-    require("./discovery");
+    require("./discovery")
 
 const {
     startServer,

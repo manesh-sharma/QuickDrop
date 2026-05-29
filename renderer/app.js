@@ -8,6 +8,8 @@ let selectedFile = null;
 
 pickFile.onclick = async ()=>{
 
+    console.log("Button clicked");
+
     selectedFile =
         await window.api.chooseFile();
 
