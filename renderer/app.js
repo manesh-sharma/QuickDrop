@@ -2,28 +2,42 @@ const devices = document.getElementById("devices");
 
 const status = document.getElementById("status");
 
+const pickFile = document.getElementById("pickFile");
+
+let selectedFile = null;
+
+pickFile.onclick = async ()=>{
+
+    selectedFile =
+        await window.api.chooseFile();
+
+    if(selectedFile){
+
+        status.textContent =
+            `Selected:
+             ${selectedFile}`;
+    }
+};
+
 window.api.startServer(
-    (message, socket) => {
+    (message)=>{
 
-        console.log(
-            "Received:",
-            message
-        );
-
-        if (
-            message.type ===
-            "connection-request"
-        ) {
+        if(
+            message.type==="receiving"
+        ){
 
             status.textContent =
-                "Incoming connection request";
+                `Receiving:
+                 ${message.fileName}`;
+        }
 
-            socket.write(
-                JSON.stringify({
-                    type:"accepted",
-                    text:"Connection accepted"
-                })
-            );
+        if(
+            message.type==="completed"
+        ){
+
+            status.textContent =
+                `Saved:
+                 ${message.fileName}`;
         }
 
     }
@@ -39,19 +53,30 @@ window.api.discover((nearby)=>{
             document.createElement("li");
 
         li.textContent =
-            `${device.name} (${device.ip})`;
+            `${device.name}
+             (${device.ip})`;
 
-        li.style.cursor = "pointer";
+        li.style.cursor =
+            "pointer";
 
         li.onclick = ()=>{
 
+            if(!selectedFile){
+
+                status.textContent =
+                    "Select a file first";
+
+                return;
+            }
+
             status.textContent =
-                `Connecting to ${device.name}...`;
+                `Sending to
+                 ${device.name}`;
 
             window.api.connect(
-                device.ip
+                device.ip,
+                selectedFile
             );
-
         };
 
         devices.appendChild(li);

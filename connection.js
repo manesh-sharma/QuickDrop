@@ -1,80 +1,120 @@
 const net = require("net");
 const fs = require("fs");
 const path = require("path");
+const os = require("os");
 
 const PORT = 5000;
 
-let clients = [];
-
 function startServer(onMessage) {
 
-    const server = net.createServer((socket) => {
+    const server =
+        net.createServer((socket)=>{
 
-        console.log(
-            "New device connected:",
-            socket.remoteAddress
-        );
+            let fileStream = null;
+            let fileName = null;
 
-        clients.push(socket);
+            socket.on("data",(data)=>{
 
-        socket.on("data", (data) => {
+                // detect metadata packet
+                const text =
+                    data.toString();
 
-            try {
+                if(
+                    text.startsWith("{") &&
+                    text.includes("file-meta")
+                ){
 
-                const message =
-                    JSON.parse(data.toString());
+                    const meta =
+                        JSON.parse(
+                            text.trim()
+                        );
 
-                onMessage(message, socket);
+                    fileName =
+                        meta.fileName;
 
-            } catch (err) {
+                    const savePath =
+                        path.join(
+                            os.homedir(),
+                            "Downloads",
+                            fileName
+                        );
 
-                console.log(
-                    "Invalid message received"
-                );
+                    fileStream =
+                        fs.createWriteStream(
+                            savePath
+                        );
 
-            }
+                    console.log(
+                        "Receiving file:",
+                        fileName
+                    );
+
+                    onMessage({
+                        type:"receiving",
+                        fileName
+                    });
+
+                } else {
+
+                    // actual file data
+                    if(fileStream){
+
+                        fileStream.write(data);
+
+                    }
+
+                }
+
+            });
+
+            socket.on("end",()=>{
+
+                if(fileStream){
+
+                    fileStream.end();
+
+                    console.log(
+                        "File saved successfully"
+                    );
+
+                    onMessage({
+                        type:"completed",
+                        fileName
+                    });
+                }
+
+            });
 
         });
 
-        socket.on("close", () => {
-
-            console.log("Connection closed");
-
-            clients = clients.filter(
-                client => client !== socket
-            );
-
-        });
-
-    });
-
-    server.listen(PORT, () => {
+    server.listen(PORT,()=>{
 
         console.log(
-            `TCP server running on ${PORT}`
+            `TCP server on ${PORT}`
         );
 
     });
 }
 
-function connectToDevice(ip, onConnect) {
+function connectToDevice(ip,onConnect){
 
-    const socket = net.createConnection(
-        PORT,
-        ip,
-        () => {
+    const socket =
+        net.createConnection(
+            PORT,
+            ip,
+            ()=>{
 
-            console.log(
-                "Connected to",
-                ip
-            );
+                console.log(
+                    "Connected to",
+                    ip
+                );
 
-            onConnect(socket);
+                onConnect(socket);
 
-        }
-    );
+            }
+        );
 
-    socket.on("error", (err) => {
+    socket.on("error",(err)=>{
 
         console.log(
             "Connection error:",
